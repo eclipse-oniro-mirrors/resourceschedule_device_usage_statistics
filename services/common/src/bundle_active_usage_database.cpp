@@ -987,14 +987,53 @@ pair<int64_t, int64_t> BundleActiveUsageDatabase::GetDurationData()
     return durationData;
 }
 
-void BundleActiveUsageDatabase::FlushPackageInfo(uint32_t databaseType, const BundleActivePeriodStats &stats)
+int32_t BundleActiveUsageDatabase::FindPeriodTableIndex(uint32_t databaseType, int64_t timeInPeriod)
+{
+    if (databaseType >= sortedTableArray_.size()) {
+        return -1;
+    }
+    calendar_->SetMilliseconds(timeInPeriod);
+    calendar_->TruncateTo(static_cast<int32_t>(databaseType));
+    int64_t periodStart = calendar_->GetMilliseconds();
+    switch (databaseType) {
+        case DAILY_DATABASE_INDEX:
+            calendar_->IncreaseDays(1);
+            break;
+        case WEEKLY_DATABASE_INDEX:
+            calendar_->IncreaseWeeks(1);
+            break;
+        case MONTHLY_DATABASE_INDEX:
+            calendar_->IncreaseMonths(1);
+            break;
+        case YEARLY_DATABASE_INDEX:
+            calendar_->IncreaseYears(1);
+            break;
+        default:
+            return -1;
+    }
+    int64_t periodEnd = calendar_->GetMilliseconds();
+    const vector<int64_t>& tables = sortedTableArray_.at(databaseType);
+    // Match by period range instead of exact equality: the table name may have drifted
+    // from the exact period start after a time change (renamed by the raw time diff),
+    // e.g. monthly table 1793635200322 still belongs to the month of 1793463400000.
+    // This guarantees only one table per period of each dimension.
+    for (uint32_t index = 0; index < tables.size(); index++) {
+        if (tables.at(index) >= periodStart && tables.at(index) < periodEnd) {
+            return static_cast<int32_t>(index);
+        }
+    }
+    return -1;
+}
+
+void BundleActiveUsageDatabase::FlushPackageInfo(uint32_t databaseType, const BundleActivePeriodStats &stats,
+    int64_t packageTableTime)
 {
     shared_ptr<NativeRdb::RdbStore> rdbStore = GetBundleActiveRdbStore(databaseType);
     if (rdbStore == nullptr || stats.bundleStats_.empty()) {
         BUNDLE_ACTIVE_LOGE("flush package info fail, rdbStore is nullptr or bundleStats is empty");
         return;
     }
-    string tableName = PACKAGE_LOG_TABLE + to_string(stats.beginTime_);
+    string tableName = PACKAGE_LOG_TABLE + to_string(packageTableTime);
     int32_t changeRow = BUNDLE_ACTIVE_FAIL;
     std::vector<NativeRdb::ValuesBucket> valuesBuckets;
     vector<string> queryCondition;
@@ -1010,10 +1049,10 @@ void BundleActiveUsageDatabase::FlushPackageInfo(uint32_t databaseType, const Bu
         queryCondition.push_back(to_string(iter->second->uid_));
         valuesBucket.PutLong(BUNDLE_ACTIVE_DB_BUNDLE_STARTED_COUNT, iter->second->startCount_);
         int64_t lastTimeUsedAdjusted = iter->second->lastTimeUsed_ == -1 ?
-            iter->second->lastTimeUsed_ : iter->second->lastTimeUsed_ - stats.beginTime_;
+            iter->second->lastTimeUsed_ : iter->second->lastTimeUsed_ - packageTableTime;
         valuesBucket.PutLong(BUNDLE_ACTIVE_DB_LAST_TIME, lastTimeUsedAdjusted);
         int64_t lastContinuousTaskUsedAdjusted = iter->second->lastContiniousTaskUsed_ == -1 ?
-            iter->second->lastContiniousTaskUsed_ : iter->second->lastContiniousTaskUsed_ - stats.beginTime_;
+            iter->second->lastContiniousTaskUsed_ : iter->second->lastContiniousTaskUsed_ - packageTableTime;
         valuesBucket.PutLong(BUNDLE_ACTIVE_DB_LAST_TIME_CONTINUOUS_TASK, lastContinuousTaskUsedAdjusted);
         valuesBucket.PutLong(BUNDLE_ACTIVE_DB_TOTAL_TIME, iter->second->totalInFrontTime_);
         valuesBucket.PutLong(BUNDLE_ACTIVE_DB_TOTAL_TIME_CONTINUOUS_TASK, iter->second->totalContiniousTaskUsedTime_);
@@ -1416,8 +1455,8 @@ void BundleActiveUsageDatabase::UpdateBundleUsageData(int32_t databaseType, Bund
         return;
     }
     CheckDatabaseFile(databaseType);
-    int32_t packageTableIndex = BundleActiveBinarySearch::GetInstance()->BinarySearch(
-        sortedTableArray_.at(databaseType), stats.beginTime_);
+    int64_t packageTableTime = stats.beginTime_;
+    int32_t packageTableIndex = FindPeriodTableIndex(databaseType, stats.beginTime_);
     if (packageTableIndex < 0) {
         CreatePackageLogTable(databaseType, stats.beginTime_);
         if (databaseType == DAILY_DATABASE_INDEX) {
@@ -1427,8 +1466,12 @@ void BundleActiveUsageDatabase::UpdateBundleUsageData(int32_t databaseType, Bund
         sortedTableArray_.at(databaseType).push_back(stats.beginTime_);
         sort(sortedTableArray_.at(databaseType).begin(), sortedTableArray_.at(databaseType).end());
         DeleteExcessiveTableData(databaseType);
+    } else {
+        // Reuse the existing table covering this period (its name may have drifted from
+        // the exact period start after a time change) to avoid creating a duplicate.
+        packageTableTime = sortedTableArray_.at(databaseType).at(packageTableIndex);
     }
-    FlushPackageInfo(databaseType, stats);
+    FlushPackageInfo(databaseType, stats, packageTableTime);
     int64_t systemTime = BundleActiveUtil::GetSystemTimeMs();
     stats.lastTimeSaved_ = systemTime;
 }

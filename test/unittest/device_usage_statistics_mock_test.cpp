@@ -456,7 +456,7 @@ HWTEST_F(DeviceUsageStatisticsMockTest, DeviceUsageStatisticsMockTest_GetBundleA
     database->PutDurationData(bootBasedDuration, screenOnDuration);
 
     BundleActivePeriodStats stats;
-    database->FlushPackageInfo(databaseType, stats);
+    database->FlushPackageInfo(databaseType, stats, stats.beginTime_);
     database->FlushEventInfo(databaseType, stats);
     database->RenameTableName(databaseType, 0, 0);
     std::string bundleName = "defaultBundleName";
