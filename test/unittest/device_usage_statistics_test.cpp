@@ -736,6 +736,38 @@ HWTEST_F(DeviceUsageStatisticsTest, DeviceUsageStatisticsTest_BundleActiveHighFr
     originalBundle.highFreqHours_.push_back(2);
     EXPECT_EQ(originalBundle.ToString(), "bundle name is test, highFreqHours_ is 1, 2\n");
 }
+
+/*
+ * @tc.name: DeviceUsageStatisticsTest_FormRecord_002
+ * @tc.desc: UpdateFormRecord
+ * @tc.type: FUNC
+ * @tc.require: issuesI5SOZY
+ */
+HWTEST_F(DeviceUsageStatisticsTest, DeviceUsageStatisticsTest_FormRecord_002,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveFormRecord = std::make_shared<BundleActiveFormRecord>();
+    bundleActiveFormRecord->formLastUsedTime_ = 2;
+    bundleActiveFormRecord->UpdateFormRecord(3);
+    EXPECT_TRUE(bundleActiveFormRecord->count_ == 1);
+    bundleActiveFormRecord->UpdateFormRecord(1);
+    EXPECT_TRUE(bundleActiveFormRecord->count_ == 1);
+}
+
+/*
+ * @tc.name: DeviceUsageStatisticsTest_EventFilter_001
+ * @tc.desc: Unmarshalling
+ * @tc.type: FUNC
+ * @tc.require: issuesI5SOZY
+ */
+HWTEST_F(DeviceUsageStatisticsTest, DeviceUsageStatisticsTest_EventFilter_001,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveEventFilter = std::make_shared<BundleActiveEventFilter>();
+    MessageParcel data;
+    EXPECT_TRUE(bundleActiveEventFilter->Marshalling(data));
+    EXPECT_TRUE(bundleActiveEventFilter->Unmarshalling(data) != nullptr);
+}
 }  // namespace DeviceUsageStats
 }  // namespace OHOS
 

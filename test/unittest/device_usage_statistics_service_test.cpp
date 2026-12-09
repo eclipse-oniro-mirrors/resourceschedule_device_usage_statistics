@@ -2511,5 +2511,19 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_IsWi
     bool result = bundleActiveCore->IsWindowVisibilityEnable();
     EXPECT_EQ(result, false);
 }
+
+/*
+ * @tc.name: DeviceUsageStatisticsServiceTest_InitService_001
+ * @tc.desc: Init Service
+ * @tc.type: FUNC
+ * @tc.require: issuesI5SOZY
+ */
+HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_InitService_001,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveService = std::make_shared<BundleActiveService>();
+    bundleActiveService->InitService();
+    EXPECT_TRUE(bundleActiveService->bundleActiveCore_ != nullptr);
+}
 }  // namespace DeviceUsageStats
 }  // namespace OHOS
