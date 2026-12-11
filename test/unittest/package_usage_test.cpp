@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@
 #include "bundle_active_event.h"
 #include "bundle_active_form_record.h"
 #include "bundle_active_event_stats.h"
+#include "bundle_active_period_stats.h"
 #include "bundle_active_user_service.h"
 #include "bundle_active_core.h"
 #include "bundle_active_stats_combiner.h"
@@ -105,7 +107,7 @@ HWTEST_F(PackageUsageTest, PackageUsageTest_Update_001, Function | MediumTest | 
 
     eventId = BundleActiveEvent::SHUTDOWN;
     packageStats->Update(longTimeTaskName, timeStamp, eventId, abilityId, uid);
-    
+
     eventId = BundleActiveEvent::FLUSH;
     packageStats->Update(longTimeTaskName, timeStamp, eventId, abilityId, uid);
 
@@ -153,7 +155,7 @@ HWTEST_F(PackageUsageTest, PackageUsageTest_UpdateAbility_001, Function | Medium
 
     eventId = BundleActiveEvent::ABILITY_FOREGROUND;
     packageStats->UpdateAbility(timeStamp, eventId, abilityId);
-    
+
     eventId = BundleActiveEvent::ABILITY_BACKGROUND;
     packageStats->UpdateAbility(timeStamp, eventId, abilityId);
     packageStats->HasFrontAbility();
@@ -354,7 +356,7 @@ HWTEST_F(PackageUsageTest, PackageUsageTest_PrintInMemFormStats_001, Function | 
     event.bundleName_ = "defaultBundleName";
     event.moduleName_ = "defaultModuleName";
     bundleUserService->GetOrCreateModuleRecord(event);
-    
+
     bundleUserService->PrintInMemFormStats(true, true);
     bundleUserService->PrintInMemFormStats(true, false);
     EXPECT_NE(bundleUserService, nullptr);
@@ -463,6 +465,61 @@ HWTEST_F(PackageUsageTest, PackageUsageTest_QueryBundleEvents_001, Function | Me
 }
 
 /*
+ * @tc.name: PackageUsageTest_QueryBundleEventsByEventIds_001
+ * @tc.desc: QueryBundleEvents with eventIds filter
+ * @tc.type: FUNC
+ * @tc.require: SR20250319441801 AR20250322520501
+ */
+HWTEST_F(PackageUsageTest, PackageUsageTest_QueryBundleEventsByEventIds_001,
+    Function | MediumTest | TestSize.Level0)
+{
+    int32_t userId = 100;
+    auto bundleUserService = std::make_shared<BundleActiveUserService>(userId, *(bundleActiveCore_.get()), true);
+    int64_t timeStamp = 20000000000000;
+    bundleUserService->Init(timeStamp);
+
+    auto dailyStats = std::make_shared<BundleActivePeriodStats>();
+    dailyStats->beginTime_ = 0;
+    dailyStats->endTime_ = 5000;
+    BundleActiveEvent event;
+    event.bundleName_ = "com.ohos.settings";
+    event.eventId_ = BundleActiveEvent::ABILITY_FOREGROUND;
+    event.timeStamp_ = 1000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::ABILITY_BACKGROUND;
+    event.timeStamp_ = 2000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::APP_FOREGROUND;
+    event.timeStamp_ = 3000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::SYSTEM_SLEEP;
+    event.timeStamp_ = 4000;
+    dailyStats->AddEvent(event);
+    bundleUserService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY] = dailyStats;
+
+    int64_t beginTime = 0;
+    int64_t endTime = 10000;
+    std::string bundleName = "";
+    std::vector<BundleActiveEvent> bundleActiveEvent;
+    std::vector<int32_t> eventIds = {BundleActiveEvent::ABILITY_FOREGROUND,
+        BundleActiveEvent::APP_FOREGROUND};
+    ErrCode result = bundleUserService->QueryBundleEvents(
+        bundleActiveEvent, beginTime, endTime, userId, bundleName, eventIds);
+    EXPECT_EQ(result, ERR_OK);
+    EXPECT_EQ(bundleActiveEvent.size(), 2u);
+    for (const auto& activeEvent : bundleActiveEvent) {
+        EXPECT_TRUE(std::find(eventIds.begin(), eventIds.end(), activeEvent.eventId_) != eventIds.end());
+    }
+
+    bundleActiveEvent.clear();
+    eventIds.clear();
+    result = bundleUserService->QueryBundleEvents(
+        bundleActiveEvent, beginTime, endTime, userId, bundleName, eventIds);
+    EXPECT_EQ(result, ERR_OK);
+    EXPECT_EQ(bundleActiveEvent.size(), 4u);
+}
+
+/*
  * @tc.name: PackageUsageTest_Init_001
  * @tc.desc: Init
  * @tc.type: FUNC
@@ -474,7 +531,7 @@ HWTEST_F(PackageUsageTest, PackageUsageTest_Init_001, Function | MediumTest | Te
     auto bundleUserService = std::make_shared<BundleActiveUserService>(userId, *(bundleActiveCore_.get()), true);
     int64_t timeStamp = 20000000000000;
     bundleUserService->Init(timeStamp);
- 
+
     bundleUserService->currentStats_[0] = std::make_shared<BundleActivePeriodStats>();
     auto packageStatsObj = std::make_shared<BundleActivePackageStats>();
     packageStatsObj->totalInFrontTime_ = 100;
@@ -1031,7 +1088,7 @@ HWTEST_F(PackageUsageTest, BundleActiveGroupHandler_005, Function | MediumTest |
 HWTEST_F(PackageUsageTest, BundleActiveGroupHandler_006, Function | MediumTest | TestSize.Level0)
 {
     auto bundleActiveGroupHandler = std::make_shared<BundleActiveGroupHandler>(true);
-    
+
     bundleActiveGroupHandler->Init();
     int32_t eventId = 0;
     std::shared_ptr<BundleActiveGroupHandlerObject> tmpObject = nullptr;

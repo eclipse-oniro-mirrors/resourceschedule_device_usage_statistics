@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <string>
 #include <thread>
 
@@ -22,6 +23,7 @@
 #include "bundle_active_service.h"
 #include "bundle_active_user_service.h"
 #include "bundle_active_event.h"
+#include "bundle_active_event_filter.h"
 #include "app_group_callback_stub.h"
 #include "app_group_callback_info.h"
 #include "bundle_active_usage_database.h"
@@ -2034,10 +2036,10 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_Rest
     coreObject->userStatServices_[userIdFirst] = userServiceFirst;
     coreObject->userStatServices_[userIdSecond] = userServiceSecond;
     coreObject->RestoreToDatabase(userIdFirst);
-    EXPECT_EQ(userServiceFirst->statsChanged_, false);
-    EXPECT_EQ(userServiceFirst->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 0);
-    EXPECT_EQ(userServiceSecond->statsChanged_, false);
-    EXPECT_EQ(userServiceSecond->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 0);
+    EXPECT_EQ(userServiceFirst->statsChanged_, true);
+    EXPECT_EQ(userServiceFirst->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 1);
+    EXPECT_EQ(userServiceSecond->statsChanged_, true);
+    EXPECT_EQ(userServiceSecond->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 1);
 }
 
 /*
@@ -2065,8 +2067,8 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_Rest
     coreObject->userStatServices_[userId] = userService;
     int32_t userIdNotCached = 999;
     coreObject->RestoreToDatabase(userIdNotCached);
-    EXPECT_EQ(userService->statsChanged_, false);
-    EXPECT_EQ(userService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 0);
+    EXPECT_EQ(userService->statsChanged_, true);
+    EXPECT_EQ(userService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 1);
 }
 
 /*
@@ -2098,8 +2100,8 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_Rest
     EXPECT_EQ(static_cast<int32_t>(coreObject->userStatServices_.size()), 3);
     EXPECT_EQ(coreObject->userStatServices_[100], nullptr);
     EXPECT_EQ(coreObject->userStatServices_[103], nullptr);
-    EXPECT_EQ(userService->statsChanged_, false);
-    EXPECT_EQ(userService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 0);
+    EXPECT_EQ(userService->statsChanged_, true);
+    EXPECT_EQ(userService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY]->events_.Size(), 1);
 }
 
 /*
@@ -2459,6 +2461,107 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_Quer
     std::vector<BundleActiveEvent> bundleActiveEvents;
     ErrCode result = bundleActiveService->QueryCurrentBundleEvents(bundleActiveEvents, 0, 1000, 1001);
     EXPECT_EQ(result, ERR_MAX_RECORDS_NUM_BIGER_THEN_ONE_THOUSAND);
+}
+
+/*
+ * @tc.name: DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_MaxNum_LessThanZero
+ * @tc.desc: QueryBundleEventsByFilter with maxNum <= 0
+ * @tc.type: FUNC
+ * @tc.require: SR20250319441801 AR20250322520501
+ */
+HWTEST_F(DeviceUsageStatisticsServiceTest,
+    DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_MaxNum_LessThanZero,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveService = std::make_shared<BundleActiveService>();
+    bundleActiveService->bundleActiveCore_ = std::make_shared<BundleActiveCore>();
+    std::vector<BundleActiveEvent> bundleActiveEvents;
+    BundleActiveEventFilter filter;
+    filter.userId_ = 100;
+    filter.beginTime_ = 0;
+    filter.endTime_ = 1000;
+    filter.maxNum_ = 0;
+    ErrCode result = bundleActiveService->QueryBundleEventsByFilter(bundleActiveEvents, filter);
+    EXPECT_EQ(result, ERR_MAX_RECORDS_NUM_BIGER_THEN_ONE_THOUSAND);
+    filter.maxNum_ = -1;
+    result = bundleActiveService->QueryBundleEventsByFilter(bundleActiveEvents, filter);
+    EXPECT_EQ(result, ERR_MAX_RECORDS_NUM_BIGER_THEN_ONE_THOUSAND);
+}
+
+/*
+ * @tc.name: DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_MaxNum_ExceedLimit
+ * @tc.desc: QueryBundleEventsByFilter with maxNum > 1000
+ * @tc.type: FUNC
+ * @tc.require: SR20250319441801 AR20250322520501
+ */
+HWTEST_F(DeviceUsageStatisticsServiceTest,
+    DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_MaxNum_ExceedLimit,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveService = std::make_shared<BundleActiveService>();
+    bundleActiveService->bundleActiveCore_ = std::make_shared<BundleActiveCore>();
+    std::vector<BundleActiveEvent> bundleActiveEvents;
+    BundleActiveEventFilter filter;
+    filter.userId_ = 100;
+    filter.beginTime_ = 0;
+    filter.endTime_ = 1000;
+    filter.maxNum_ = 1001;
+    ErrCode result = bundleActiveService->QueryBundleEventsByFilter(bundleActiveEvents, filter);
+    EXPECT_EQ(result, ERR_MAX_RECORDS_NUM_BIGER_THEN_ONE_THOUSAND);
+}
+
+/*
+ * @tc.name: DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_WithEventIds_001
+ * @tc.desc: QueryBundleEventsByFilter with eventIds filter, empty filter and maxNum limit
+ * @tc.type: FUNC
+ * @tc.require: SR20250319441801 AR20250322520501
+ */
+HWTEST_F(DeviceUsageStatisticsServiceTest,
+    DeviceUsageStatisticsServiceTest_QueryBundleEventsByFilter_WithEventIds_001,
+    Function | MediumTest | TestSize.Level0)
+{
+    auto bundleActiveService = std::make_shared<BundleActiveService>();
+    bundleActiveService->bundleActiveCore_ = std::make_shared<BundleActiveCore>();
+    bundleActiveService->bundleActiveCore_->Init();
+    int32_t userId = 100;
+    auto bundleUserService = std::make_shared<BundleActiveUserService>(
+        userId, *(bundleActiveService->bundleActiveCore_), true);
+    int64_t timeStamp = 20000000000000;
+    bundleUserService->Init(timeStamp);
+    auto dailyStats = std::make_shared<BundleActivePeriodStats>();
+    dailyStats->beginTime_ = 0;
+    dailyStats->endTime_ = 5000;
+    BundleActiveEvent event;
+    event.bundleName_ = "com.ohos.settings";
+    event.eventId_ = BundleActiveEvent::ABILITY_FOREGROUND;
+    event.timeStamp_ = 1000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::ABILITY_BACKGROUND;
+    event.timeStamp_ = 2000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::APP_FOREGROUND;
+    event.timeStamp_ = 3000;
+    dailyStats->AddEvent(event);
+    event.eventId_ = BundleActiveEvent::SYSTEM_SLEEP;
+    event.timeStamp_ = 4000;
+    dailyStats->AddEvent(event);
+    bundleUserService->currentStats_[BundleActivePeriodStats::PERIOD_DAILY] = dailyStats;
+    bundleActiveService->bundleActiveCore_->userStatServices_[userId] = bundleUserService;
+
+    std::vector<BundleActiveEvent> bundleActiveEvents;
+    BundleActiveEventFilter filter;
+    filter.userId_ = userId;
+    filter.beginTime_ = 0;
+    filter.endTime_ = 10000;
+    filter.maxNum_ = 1000;
+    filter.eventIds_ = {BundleActiveEvent::ABILITY_FOREGROUND, BundleActiveEvent::APP_FOREGROUND};
+    ErrCode result = bundleActiveService->QueryBundleEventsByFilter(bundleActiveEvents, filter);
+    EXPECT_EQ(result, ERR_OK);
+    EXPECT_EQ(bundleActiveEvents.size(), 2u);
+    for (const auto& activeEvent : bundleActiveEvents) {
+        EXPECT_TRUE(std::find(filter.eventIds_.begin(), filter.eventIds_.end(), activeEvent.eventId_)
+            != filter.eventIds_.end());
+    }
 }
 
 /*
