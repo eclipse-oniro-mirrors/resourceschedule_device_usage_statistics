@@ -563,7 +563,7 @@ HWTEST_F(DeviceUsageStatisticsServiceTest, DeviceUsageStatisticsServiceTest_Flus
     uint32_t databaseType = 0;
     BundleActivePeriodStats stats;
     stats.bundleStats_.emplace("defaultTest", std::make_shared<BundleActivePackageStats>());
-    database->FlushPackageInfo(databaseType, stats);
+    database->FlushPackageInfo(databaseType, stats, stats.beginTime_);
     EXPECT_NE(database, nullptr);
 }
 

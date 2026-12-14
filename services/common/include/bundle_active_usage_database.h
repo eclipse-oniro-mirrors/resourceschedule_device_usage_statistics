@@ -90,11 +90,18 @@ private:
     int32_t NearIndexOnOrAfterCurrentTime(int64_t currentTime, std::vector<int64_t> &sortedTableArray);
     int32_t NearIndexOnOrBeforeCurrentTime(int64_t currentTime, std::vector<int64_t> &sortedTableArray);
     int32_t RenameTableName(uint32_t databaseType, int64_t tableOldTime, int64_t tableNewTime);
+    // Find the index of the table (in sortedTableArray_) whose name falls in the same
+    // period of the given dimension as timeInPeriod, e.g. a monthly table renamed to
+    // 1793635200322 (raw diff) still matches the month of 1793463400000 (month start).
+    // Return -1 when no table covers that period, so a new table should be created.
+    // Note: caller must hold databaseMutex_
+    int32_t FindPeriodTableIndex(uint32_t databaseType, int64_t timeInPeriod);
     std::string GetTableIndexSql(uint32_t databaseType, int64_t tableTime, bool createFlag,
         int32_t indexFlag = BUNDLE_ACTIVE_DB_INDEX_NORMAL);
     int32_t SetNewIndexWhenTimeChanged(uint32_t databaseType, int64_t tableOldTime,
         int64_t tableNewTime, std::shared_ptr<NativeRdb::RdbStore> rdbStore);
-    void FlushPackageInfo(uint32_t databaseType, const BundleActivePeriodStats &stats);
+    void FlushPackageInfo(uint32_t databaseType, const BundleActivePeriodStats &stats,
+        int64_t packageTableTime);
     void FlushEventInfo(uint32_t databaseType, BundleActivePeriodStats &stats);
     void DeleteExcessiveTableData(uint32_t databaseType);
     // Query the distinct day-start timestamps (descending) that have data in the
