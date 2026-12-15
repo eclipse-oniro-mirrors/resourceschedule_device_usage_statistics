@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <algorithm>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -20,6 +21,7 @@
 
 #include "bundle_active_client.h"
 #include "bundle_active_event.h"
+#include "bundle_active_event_filter.h"
 #include "app_group_callback_stub.h"
 #include "bundle_active_group_map.h"
 #include "app_group_callback_info.h"
@@ -163,6 +165,40 @@ HWTEST_F(DeviceUsageStatisticsTest, DeviceUsageStatisticsTest_QueryBundleEvents_
     BundleActiveClient::GetInstance().QueryBundleEvents(result, 0, g_largeNum, 100);
     EXPECT_EQ(result.size() > 0, true);
     EXPECT_NE(BundleActiveClient::GetInstance().QueryBundleEvents(result, g_largeNum, g_largeNum, 100), 0);
+}
+
+/*
+ * @tc.name: DeviceUsageStatisticsTest_QueryBundleEventsByFilter_001
+ * @tc.desc: QueryBundleEventsByFilter
+ * @tc.type: FUNC
+ * @tc.require: SR20250319441801 AR20250322520501
+ */
+HWTEST_F(DeviceUsageStatisticsTest, DeviceUsageStatisticsTest_QueryBundleEventsByFilter_001,
+    Function | MediumTest | TestSize.Level0)
+{
+    std::vector<BundleActiveEvent> result;
+    BundleActiveEventFilter filter;
+    filter.userId_ = g_commonUserid;
+    filter.beginTime_ = 0;
+    filter.endTime_ = g_largeNum;
+    filter.maxNum_ = 1000;
+    filter.eventIds_ = {BundleActiveEvent::ABILITY_FOREGROUND, BundleActiveEvent::APP_FOREGROUND};
+    ErrCode ret = BundleActiveClient::GetInstance().QueryBundleEventsByFilter(result, filter);
+    EXPECT_EQ(ret, 0);
+    for (const auto& activeEvent : result) {
+        EXPECT_TRUE(std::find(filter.eventIds_.begin(), filter.eventIds_.end(), activeEvent.eventId_)
+            != filter.eventIds_.end());
+    }
+
+    result.clear();
+    filter.eventIds_.clear();
+    ret = BundleActiveClient::GetInstance().QueryBundleEventsByFilter(result, filter);
+    EXPECT_EQ(ret, 0);
+
+    filter.maxNum_ = 0;
+    EXPECT_NE(BundleActiveClient::GetInstance().QueryBundleEventsByFilter(result, filter), 0);
+    filter.maxNum_ = 1001;
+    EXPECT_NE(BundleActiveClient::GetInstance().QueryBundleEventsByFilter(result, filter), 0);
 }
 
 /*
