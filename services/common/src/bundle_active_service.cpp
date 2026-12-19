@@ -341,6 +341,17 @@ ErrCode BundleActiveService::ReportEvent(const BundleActiveEvent& event, int32_t
         return ERR_OK;
     }
     bundleActiveReportHandler->SendEvent(BundleActiveReportHandler::MSG_REPORT_EVENT, handlerobjToPtr);
+    if (tmpHandlerObject.event_.eventId_ == BundleActiveEvent::ABILITY_FOREGROUND ||
+        tmpHandlerObject.event_.eventId_ == BundleActiveEvent::ABILITY_BACKGROUND) {
+        constexpr int32_t APP_ABILITY_EVENT_OFFSET = BundleActiveEvent::APP_FOREGROUND -
+            BundleActiveEvent::ABILITY_FOREGROUND;
+        BundleActiveReportHandlerObject appHandlerObject(tmpHandlerObject);
+        appHandlerObject.event_.eventId_ = tmpHandlerObject.event_.eventId_ + APP_ABILITY_EVENT_OFFSET;
+        std::shared_ptr<BundleActiveReportHandlerObject> appHandlerobjToPtr =
+            std::make_shared<BundleActiveReportHandlerObject>(appHandlerObject);
+        bundleActiveReportHandler->SendEvent(BundleActiveReportHandler::MSG_REPORT_EVENT, appHandlerobjToPtr);
+        BUNDLE_ACTIVE_LOGD("report supplement app event with eventId_: %{public}d", appHandlerObject.event_.eventId_);
+    }
     return ERR_OK;
 // LCOV_EXCL_STOP
 }
